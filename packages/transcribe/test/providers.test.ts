@@ -487,3 +487,34 @@ describe("response safety", () => {
     });
   });
 });
+
+describe("times outside the audio", () => {
+  it("clamps OpenAI-compatible segments and drops one wholly past the end", async () => {
+    server = await fakeServer((_req, res) =>
+      json(res, {
+        segments: [
+          { start: -0.2, end: 1, text: "early" },
+          { start: 1.5, end: 30, text: "late" },
+          { start: 31, end: 32, text: "outside" },
+        ],
+      }),
+    );
+    const r = await transcribeOpenAICompatible(await audioInput(4), { baseUrl: server.url, apiKey: KEY, model: "whisper-1" });
+    expect(r.segments).toEqual([
+      { startMs: 0, endMs: 1000, text: "early" },
+      { startMs: 1500, endMs: 4000, text: "late" },
+    ]);
+  });
+
+  it("clamps Deepgram utterances", async () => {
+    server = await fakeServer((_req, res) => json(res, { results: { utterances: [{ start: 1, end: 99, transcript: "hi" }] } }));
+    const r = await transcribeDeepgram(await audioInput(4), { apiKey: KEY, baseUrl: server.url });
+    expect(r.segments).toEqual([{ startMs: 1000, endMs: 4000, text: "hi" }]);
+  });
+
+  it("clamps ElevenLabs words", async () => {
+    server = await fakeServer((_req, res) => json(res, { words: [{ text: "hi", start: 0.1, end: 50, type: "word" }] }));
+    const r = await transcribeElevenLabs(await audioInput(4), { apiKey: KEY, baseUrl: server.url });
+    expect(r.segments).toEqual([{ startMs: 100, endMs: 4000, text: "hi" }]);
+  });
+});

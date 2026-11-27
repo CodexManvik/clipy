@@ -166,16 +166,22 @@ export interface PieceResult {
 }
 
 /**
- * Put every piece's segments on the recording's timeline, keep each segment
+ * Put every piece's segments on the recording's timeline. Times are first
+ * clamped to the piece's audio (providers can report times before it starts or
+ * after it ends), and a segment lying wholly outside is dropped. Keep each segment
  * only from the piece whose core holds its centre (so overlap is never
  * transcribed twice), then sort and nudge so segments never overlap.
  */
 export function mergePieces(pieces: PieceResult[]): TranscriptSegment[] {
   const kept: Array<{ start: number; end: number; text: string }> = [];
   for (const { plan, segments } of pieces) {
+    const inPiece = (t: number) => Math.min(Math.max(t, 0), plan.extractDurSec);
     for (const s of segments) {
-      const start = s.start + plan.extractStartSec;
-      const end = Math.max(s.end, s.start) + plan.extractStartSec;
+      const from = inPiece(s.start);
+      const to = inPiece(Math.max(s.end, s.start));
+      if (to <= from && (s.start >= plan.extractDurSec || s.end <= 0)) continue;
+      const start = from + plan.extractStartSec;
+      const end = to + plan.extractStartSec;
       const centre = (start + end) / 2;
       if (centre < plan.keepStartSec || centre >= plan.keepEndSec) continue;
       const text = s.text.trim();
@@ -257,10 +263,13 @@ export function tokensInCore(plan: ChunkPlan, tokens: string[], timestamps: numb
   return out;
 }
 
-/** Segments that are already on the recording's timeline (seconds) as sorted, non-overlapping ms segments. */
-export function toTimeline(segments: RelativeSegment[]): TranscriptSegment[] {
+/**
+ * Segments that are already on the recording's timeline (seconds) as sorted,
+ * non-overlapping ms segments, kept inside `durationSec` when it is given.
+ */
+export function toTimeline(segments: RelativeSegment[], durationSec = Infinity): TranscriptSegment[] {
   return mergePieces([
-    { plan: { index: 0, extractStartSec: 0, extractDurSec: Infinity, keepStartSec: -Infinity, keepEndSec: Infinity, hardCut: false }, segments },
+    { plan: { index: 0, extractStartSec: 0, extractDurSec: durationSec, keepStartSec: -Infinity, keepEndSec: Infinity, hardCut: false }, segments },
   ]);
 }
 
