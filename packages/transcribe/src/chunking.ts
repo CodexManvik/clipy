@@ -168,7 +168,7 @@ export interface PieceResult {
 /**
  * Put every piece's segments on the recording's timeline. Times are first
  * clamped to the piece's audio (providers can report times before it starts or
- * after it ends), and a segment lying wholly outside is dropped. Keep each segment
+ * after it ends), and a segment that clamping leaves empty is dropped. Keep each segment
  * only from the piece whose core holds its centre (so overlap is never
  * transcribed twice), then sort and nudge so segments never overlap.
  */
@@ -179,7 +179,7 @@ export function mergePieces(pieces: PieceResult[]): TranscriptSegment[] {
     for (const s of segments) {
       const from = inPiece(s.start);
       const to = inPiece(Math.max(s.end, s.start));
-      if (to <= from && (s.start >= plan.extractDurSec || s.end <= 0)) continue;
+      if (to <= from && s.end > s.start) continue; // clamping emptied it
       const start = from + plan.extractStartSec;
       const end = to + plan.extractStartSec;
       const centre = (start + end) / 2;

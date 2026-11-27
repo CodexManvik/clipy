@@ -489,6 +489,13 @@ describe("response safety", () => {
 });
 
 describe("times outside the audio", () => {
+  it("still keeps text Gemini places just past the end", async () => {
+    const answer = JSON.stringify({ segments: [{ start: 4.5, end: 5, text: "tail" }] });
+    server = await fakeServer((_req, res) => json(res, { candidates: [{ content: { parts: [{ text: answer }] } }] }));
+    const r = await transcribeGemini(await audioInput(4), { apiKey: KEY, baseUrl: server.url });
+    expect(r.segments).toEqual([{ startMs: 4000, endMs: 4000, text: "tail" }]);
+  });
+
   it("clamps OpenAI-compatible segments and drops one wholly past the end", async () => {
     server = await fakeServer((_req, res) =>
       json(res, {
